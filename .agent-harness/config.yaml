@@ -1,0 +1,24 @@
+version: 1
+project:
+  name: null
+  root: /Users/sergejnomerovskij/Projects/Arduino/Smart-Home
+knowledge_mode: hybrid
+verification:
+  format: null
+  lint: null
+  typecheck: null
+  unit: null
+  integration: null
+  e2e: null
+security:
+  sensitive_paths: null
+  out_of_scope_paths: null
+git:
+  default_base_branch: null
+model_policy:
+  explorer: { model: gpt-5.6-terra, reasoning_effort: medium }
+  implementer: { model: gpt-5.6-sol, reasoning_effort: high }
+  code_reviewer: { model: gpt-5.6-terra, reasoning_effort: high }
+  tester: { model: gpt-5.6-terra, reasoning_effort: medium }
+  bugfixer: { model: gpt-5.6-terra, reasoning_effort: medium }
+  knowledge_curator: { model: gpt-5.6-luna, reasoning_effort: low }

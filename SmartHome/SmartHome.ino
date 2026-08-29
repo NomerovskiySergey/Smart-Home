@@ -2,7 +2,7 @@
 #include "CurtainController.h"
 #include "DisplayController.h"
 #include "GateController.h"
-#include "ShiftRegisterDistanceDisplay.h"
+#include "KeypadController.h"
 #include "StatusLed.h"
 #include "UltrasonicSensor.h"
 #include "VentilationController.h"
@@ -26,9 +26,6 @@ constexpr uint8_t kBrightLdrLevel = HIGH;
 constexpr uint8_t kCurtainOpenAngle = 100;
 constexpr uint8_t kCurtainClosedAngle = 0;
 
-constexpr uint8_t kDistanceDisplayClockPin = 21;  // P9_1 / SCLK
-constexpr uint8_t kDistanceDisplayLatchPin = 9;   // P7_4 / RCLK
-constexpr uint8_t kDistanceDisplayDataPin = 20;   // P9_2 / DIO
 constexpr uint8_t kUltrasonicTriggerPin = 19;     // P9_3
 constexpr uint8_t kUltrasonicEchoPin = 10;        // P9_4
 constexpr uint8_t kGateOpenDistanceCm = 30;
@@ -45,6 +42,15 @@ constexpr float kGateAcceleration = 300.0F;
 
 constexpr uint8_t kRedLedPin = 25;  // P3_2
 
+constexpr uint8_t kKeypadRow1Pin = P7_4;
+constexpr uint8_t kKeypadRow2Pin = P7_3;
+constexpr uint8_t kKeypadRow3Pin = P7_2;
+constexpr uint8_t kKeypadRow4Pin = P7_1;
+constexpr uint8_t kKeypadColumn1Pin = P10_1;
+constexpr uint8_t kKeypadColumn2Pin = P10_2;
+constexpr uint8_t kKeypadColumn3Pin = P10_3;
+constexpr uint8_t kKeypadColumn4Pin = P10_4;
+
 ClimateSensors sensors(kDhtPin, kGasSensorPin, kLdrPin, kBrightLdrLevel);
 VentilationController ventilation(kMotorEnablePin, kVentilationMotorPinA,
                                   kVentilationMotorPinB, kGasOnThreshold,
@@ -53,13 +59,14 @@ CurtainController curtains(kCurtainServoPin, kCurtainOpenAngle,
                            kCurtainClosedAngle);
 DisplayController display;
 UltrasonicSensor ultrasonic(kUltrasonicTriggerPin, kUltrasonicEchoPin);
-ShiftRegisterDistanceDisplay distanceDisplay(
-  kDistanceDisplayClockPin, kDistanceDisplayLatchPin,
-  kDistanceDisplayDataPin);
 GateController gate(kStepperIn1Pin, kStepperIn2Pin, kStepperIn3Pin,
                     kStepperIn4Pin, kGateOpenPositionSteps, kGateMaxSpeed,
                     kGateAcceleration);
 StatusLed obstacleLed(kRedLedPin);
+KeypadController keypad(
+  kKeypadRow1Pin, kKeypadRow2Pin, kKeypadRow3Pin, kKeypadRow4Pin,
+  kKeypadColumn1Pin, kKeypadColumn2Pin, kKeypadColumn3Pin,
+  kKeypadColumn4Pin);
 }  // namespace
 
 void setup() {
@@ -70,9 +77,9 @@ void setup() {
   // curtains.begin();
   display.begin();
   ultrasonic.begin();
-  distanceDisplay.begin();
   gate.begin();
   obstacleLed.begin();
+  keypad.begin();
 }
 
 void loop() {
@@ -85,11 +92,9 @@ void loop() {
 
   ultrasonic.update();
 
-  distanceDisplay.update(
-    ultrasonic.distanceCm(),
-    ultrasonic.isReadingValid());
-
-    display.update(ultrasonic.distanceCm(), sensors.humidityPercent(), ultrasonic.isReadingValid());
+  display.update(ultrasonic.distanceCm(), sensors.humidityPercent(),
+                 ultrasonic.isReadingValid());
+  keypad.update();
 
 
   if (ultrasonic.isReadingValid()) {
