@@ -1,0 +1,8 @@
+README.md
+*.md
+*.md
+*.sh
+.codex/config.toml
+.codex/mcp.config.toml.example
+PROJECT_CONTEXT.md
+*.md

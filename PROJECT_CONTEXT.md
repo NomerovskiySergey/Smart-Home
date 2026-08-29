@@ -26,7 +26,7 @@ dependency between modules will be explicitly recorded here.
 - Operating voltage: 5 V.
 - MCU resources: 54 digital I/O, 14 PWM outputs, 16 analog inputs, 256 KB Flash, 8 KB SRAM.
 - Arduino framework / IDE version: _To be specified_
-- Required libraries: `DHT sensor library` (Adafruit), `Adafruit Unified Sensor`, `Adafruit GFX Library`, and `Adafruit ST7735 and ST7789 Library`.
+- Required libraries: `DHT sensor library` (Adafruit), `Adafruit Unified Sensor`, `Adafruit GFX Library`, `Adafruit ST7735 and ST7789 Library`, `DIYables_4Digit7Segment_74HC595`, and `AccelStepper`.
 - Power warning: the connector supply voltage equals the battery supply voltage; do not assume a regulated 5 V supply on external power contacts.
 
 ## Board Pin Map
@@ -64,6 +64,99 @@ dependency between modules will be explicitly recorded here.
 - Do not use TX0/RX0 for a module that must coexist with serial upload/debugging.
 - Prefer P9 for I2C peripherals and P5 D2 / P9 D19 only when an interrupt is required.
 
+## Port 9: Distance Display Setup
+
+Port 9 connects an HC-SR04 ultrasonic sensor and a four-digit display driven by 74HC595 shift registers.
+
+| Component signal | NanitLib macro | Physical pin |
+| --- | --- | --- |
+| 74HC595 SCLK | `P9_1` | D21 / SCL |
+| 74HC595 DIO | `P9_2` | D20 / SDA |
+| 74HC595 RCLK (latch) | `P7_4` | D9 / PWM |
+| HC-SR04 Trig | `P9_3` | D19 / `INT4` |
+| HC-SR04 Echo | `P9_4` | D10 / PWM |
+
+### Wiring Constraints
+
+- Connect 74HC595 SCLK to `P9_1`, DIO to `P9_2`, and RCLK/latch to `P7_4`; do not swap these signals.
+- P9_1/P9_2 share the board's I2C pins. The display uses a separate three-wire protocol, so do not use a separate I2C peripheral on P9 while this display is connected.
+- The 74HC595 display shows the latest valid HC-SR04 distance in centimeters, or `----` for an invalid reading.
+
+## Port 2: Stepper Motor Setup
+
+Port 2 is dedicated to the four control inputs of the stepper motor driver.
+
+| Stepper driver input | NanitLib macro | Physical pin |
+| --- | --- | --- |
+| IN1 | `P2_1` | A10 |
+| IN2 | `P2_2` | A9 |
+| IN3 | `P2_3` | D42 |
+| IN4 | `P2_4` | A8 |
+
+### Wiring Constraints
+
+- Connect driver inputs strictly in the IN1 → P2_1 through IN4 → P2_4 order.
+- Reserve all Port 2 pins for this stepper motor and its driver.
+- The stepper opens the gate when the measured distance is 30 cm or less. It does not close automatically.
+
+## Port 3: Red LED Setup
+
+Port 3 uses one output channel for a red indicator LED.
+
+| Component | NanitLib macro | Physical pin |
+| --- | --- | --- |
+| Red LED | `P3_2` | D25 |
+
+### Wiring Constraints
+
+- Solder one 220 Ω resistor in series with the LED before connecting it to the board.
+- Use a red wire from `P3_2` to the red LED anode; connect its cathode to shared ground.
+- `P3_1`, `P3_3`, and `P3_4` are not part of this circuit and remain available for later modules.
+- The red LED turns on when an obstacle commands the gate to open.
+
+## Distance-Activated Gate Logic
+
+### Required trigger
+
+- Measure distance with the HC-SR04.
+- Display the latest valid measured distance on the four-digit 74HC595 display in centimeters.
+- When an obstacle is detected at 30 cm or less, command the stepper motor to open the gate and turn on the red LED.
+
+### Ultrasonic Measurement Approach
+
+- Use a non-blocking state machine in the module's `update()` method: emit a 10 μs trigger pulse, wait for the Echo rising edge, then wait for the falling edge or timeout.
+- Schedule measurements at a fixed interval (initial recommendation: every 100 ms). This avoids blocking sensor, display, and stepper updates.
+- Calculate distance in centimeters from the Echo pulse duration: `durationUs / 58`.
+- Treat an Echo timeout as an invalid reading, not as a nearby obstacle.
+- Show the whole-number distance on the 74HC595 display; show `----` for an invalid or timed-out measurement.
+
+### Interrupt Decision
+
+- P9_3 / D19 is the HC-SR04 Trig **output**, so its `INT4` external-interrupt capability is not usable for measuring Echo.
+- P9_4 / D10 is the Echo input. It is not supported by Arduino's standard `attachInterrupt()` on the Mega, but it has a lower-level pin-change interrupt (`PCINT4`).
+- Do not use a pin-change interrupt for the first version. The non-blocking state machine is simpler, portable, and sufficient for HC-SR04 measurement while the stepper runs.
+- A later version may use a D10 pin-change ISR only if measurements prove unreliable. Such an ISR must only capture timestamps; it must not move the stepper, update the display, or print to Serial.
+
+### Implemented Initial Gate Settings
+
+| Setting | Value | Notes |
+| --- | --- | --- |
+| Gate open distance | 30 cm | A valid distance at or below this value opens the gate. |
+| Gate close distance | 35 cm | A valid distance at or above this value closes the gate. |
+| HC-SR04 sampling interval | 100 ms | Non-blocking measurement cycle. |
+| Gate open target | 1,024 half-steps | Initial value; tune to the installed mechanism. |
+| Stepper maximum speed | 600 steps/s | Initial value; reduce if the motor stalls. |
+| Stepper acceleration | 300 steps/s² | Initial value; reduce if the mechanism jerks. |
+
+- The gate position counter starts at zero, assuming the gate is physically closed at startup.
+- A valid reading at or below 30 cm opens the gate and turns on the red LED. A valid reading at or above 35 cm closes the gate and turns off the LED.
+- The 30–35 cm band is hysteresis: it preserves the previous gate target and prevents rapid reversing near the obstacle threshold.
+
+### Gate Safety Items Still Required
+
+- Define how far the stepper must move to fully open the gate (steps or degrees).
+- Add a physical open-limit switch or a repeatable homing procedure before treating the position as reliable.
+
 ## Modules
 
 | Module | Responsibility | Status | Notes |
@@ -72,6 +165,10 @@ dependency between modules will be explicitly recorded here.
 | `CurtainController` | Open curtains in bright conditions and close them in darkness. | Implemented | Servo on Port 1; LDR is a two-state digital input. |
 | `ClimateSensors` | Read DHT11 temperature/humidity, MQ-7 gas level, and LDR state. | Implemented | Non-blocking; DHT11 is read every 2 seconds and gas readings are averaged. |
 | `DisplayController` | Show current DHT11 temperature and humidity on the built-in TFT. | Implemented | Uses the standard Adafruit ST7735 driver and NANIT SPI pins. |
+| `UltrasonicSensor` | Measure HC-SR04 distance without blocking the main loop. | Implemented | Port 9; measures every 100 ms. |
+| `ShiftRegisterDistanceDisplay` | Display HC-SR04 distance in centimeters. | Implemented | 74HC595 display; P9_1/P9_2 and P7_4; displays `----` for an invalid reading. |
+| `GateController` | Open the gate using the Port 2 stepper motor. | Implemented | Opens once; no automatic close behavior. |
+| `StatusLed` | Control the Port 3 red obstacle indicator. | Implemented | Turns on when the gate is commanded to open. |
 
 ## First-System Behavior Specification
 
@@ -131,3 +228,10 @@ dependency between modules will be explicitly recorded here.
 - 2026-07-21 — Implemented the first smart-home firmware modules and main sketch.
 - 2026-07-26 — Set MQ-7 thresholds to 700 on / 650 off from a 592 clean-air baseline measured after 10 minutes of warm-up.
 - 2026-07-26 — Adopted leading-underscore names for private C++ data members.
+- 2026-07-30 — Recorded Port 9 HC-SR04 and 74HC595 display wiring; reserved P9_1/P9_2 and P7_4 for the distance-display setup.
+- 2026-07-30 — Recorded Port 2 stepper-driver wiring; reserved all P2 pins for the stepper motor.
+- 2026-07-30 — Replaced the Port 3 traffic-light plan with one red indicator LED on P3_2.
+- 2026-07-30 — Defined distance-activated gate behavior and selected a non-blocking HC-SR04 measurement approach instead of interrupts for the first version.
+- 2026-07-30 — Added 74HC595 display of the HC-SR04 distance in centimeters.
+- 2026-07-30 — Implemented non-blocking HC-SR04 measurement, 74HC595 distance display, Port 2 stepper gate opening, and Port 3 red obstacle indicator.
+- 2026-08-02 — Replaced the incompatible TM1637 driver with a 74HC595 display driver; assigned P7_4 / D9 as RCLK latch.
