@@ -6,3 +6,4 @@ README.md
 .codex/mcp.config.toml.example
 PROJECT_CONTEXT.md
 *.md
+!/README.md

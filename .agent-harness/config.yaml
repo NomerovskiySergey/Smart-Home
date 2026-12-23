@@ -1,7 +1,7 @@
 version: 1
 project:
   name: null
-  root: /Users/sergejnomerovskij/Projects/Arduino/Smart-Home
+  root: 'C:/work/Smart-Home'
 knowledge_mode: hybrid
 verification:
   format: null

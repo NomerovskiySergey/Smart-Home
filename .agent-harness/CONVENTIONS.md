@@ -1,6 +1,6 @@
 # Conventions
 
-Status: Accepted 2026-08-29.
+Status: Accepted by user on 2026-10-08 (hybrid refresh). Hardware behavior has not been independently tested.
 
 ## Code style
 
